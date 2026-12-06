@@ -28,11 +28,11 @@
 #define TEST_FIREBASE_ONLY 0
 
 // Set to 1 for indoor / no-GPS-fix demos; 0 for normal field operation.
-#define DEMO_MODE          0
+#define DEMO_MODE          1
 
 // ── USER CONFIG ──────────────────────────────────────────────────────────────
-#define WIFI_SSID        "YOUR_WIFI_SSID"
-#define WIFI_PASSWORD    "YOUR_WIFI_PASSWORD"
+#define WIFI_SSID        "Redmi 11T 5G"
+#define WIFI_PASSWORD    "okokok@123"
 
 // Firebase Realtime Database REST endpoint — must end with /potholes.json
 // POST to this URL creates a new child with an auto-generated push ID.
@@ -93,12 +93,10 @@ bool          gpsFix       = false;
 #if DEMO_MODE
 struct DemoCoord { float lat; float lon; const char* label; };
 static const DemoCoord DEMO_COORDS[] = {
-  { 18.5308f, 73.8475f, "Shivajinagar" },
-  { 18.5912f, 73.7389f, "Hinjewadi"    },
-  { 18.5074f, 73.8077f, "Kothrud"      },
-  { 18.5089f, 73.9260f, "Hadapsar"     },
-  { 18.5679f, 73.9143f, "Viman Nagar"  },
+  { 18.653214f, 73.765116f, "My Location" },
 };
+static const int DEMO_COORD_COUNT = 1;
+
 static const int DEMO_COORD_COUNT = sizeof(DEMO_COORDS) / sizeof(DEMO_COORDS[0]);
 static int demoIndex = 0;
 #endif
