@@ -17,6 +17,10 @@ function startBridge(db, contract) {
     const key = snapshot.key;
     const record = snapshot.val();
 
+    // Already relayed on a previous run? (child_added replays ALL existing
+    // children on every restart, which would otherwise re-submit them.)
+    if (record && record.txHash) return;
+
     const validation = validateRecord(record);
     if (!validation.valid) {
       console.warn(JSON.stringify({
@@ -46,6 +50,11 @@ function startBridge(db, contract) {
         hash: tx.hash,
         block: receipt.blockNumber
       }));
+      // Mark the record as relayed so a restart does not submit it again.
+      if (snapshot.ref && typeof snapshot.ref.update === 'function') {
+        try { await snapshot.ref.update({ txHash: tx.hash, onChain: true }); }
+        catch (e) { console.warn(JSON.stringify({ event: 'writeback_failed', key, message: e.message })); }
+      }
     } catch (err) {
       console.error(JSON.stringify({
         event: 'tx_error',

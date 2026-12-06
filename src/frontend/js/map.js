@@ -63,6 +63,7 @@
     maxZoom: 20, minZoom: 3
   });
 
+  window.map = map; // needed by inline onclick="map.flyTo(...)" in the detections list
   map.addControl(new maplibregl.NavigationControl({ showCompass: true, showZoom: true }), 'top-right');
   map.addControl(new maplibregl.ScaleControl({ maxWidth: 200, unit: 'metric' }), 'bottom-right');
 

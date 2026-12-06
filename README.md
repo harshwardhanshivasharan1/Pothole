@@ -2,7 +2,23 @@
 
 DeTECT is a prototype for monitoring road potholes, visualising their locations, and recording reports on a blockchain. The project is centred around Pune, Maharashtra, and combines a web interface with Firebase Realtime Database and an Ethereum Sepolia smart-contract integration.
 
-> **Project status:** The repository contains the web UI and a Firebase-to-blockchain bridge. The current source tree does not include sensor firmware or an on-device pothole-detection/ML pipeline. Configure and validate the live integrations before treating the system as production-ready.
+> **Project status:** End-to-end prototype: ESP32 firmware (`firmware/`) → Firebase Realtime Database → live web map **and** Node.js bridge → Ethereum Sepolia smart contract. Machine-learning classification is not implemented (threshold-based detection). Validate integrations and security rules before real-world use.
+
+## How it works
+
+```text
+ESP32 + MPU-6050 + GPS ──▶ Firebase /potholes ──┬──▶ Web dashboard (MapLibre, live markers)
+                                                └──▶ Node bridge ──▶ Sepolia smart contract
+```
+
+## Documentation
+
+| File | Contents |
+|---|---|
+| [docs/learning.md](docs/learning.md) | Concepts, architecture, design decisions, viva Q&A |
+| [docs/backend.md](docs/backend.md) | server, bridge, helpers, contract, tests |
+| [docs/frontend.md](docs/frontend.md) | pages, map logic, Firebase client |
+| [docs/guide.md](docs/guide.md) | setup, firmware wiring, demo script, troubleshooting |
 
 ---
 
@@ -10,6 +26,7 @@ DeTECT is a prototype for monitoring road potholes, visualising their locations,
 
 - **Landing page** — Overview of the system, intended workflow, and technology stack.
 - **Interactive map** — A MapLibre GL map displaying potholes with location and severity information in real time.
+- **ESP32 firmware** — MPU-6050 z-axis spike (> 2.5 g) + GPS fix → severity 1–10 → Firebase REST POST, with debounce and per-subsystem test flags.
 - **Realtime data** — Firebase Realtime Database drives live map updates across all connected clients.
 - **Blockchain reporting** — The Node.js bridge watches Firebase records and calls `reportPothole` on an Ethereum Sepolia smart contract.
 - **Dual severity scale** — Frontend and Firebase records use 1–10; the smart contract uses 1–5. The bridge converts automatically.
@@ -20,6 +37,7 @@ DeTECT is a prototype for monitoring road potholes, visualising their locations,
 
 | Layer | Technology |
 |---|---|
+| Hardware | ESP32, MPU-6050, GPS (TinyGPSPlus, ArduinoJson) |
 | Frontend | HTML, CSS, vanilla JavaScript |
 | Maps | [MapLibre GL JS](https://maplibre.org/) |
 | Realtime database | [Firebase Realtime Database](https://firebase.google.com/docs/database) |
@@ -53,7 +71,10 @@ detect/
 │       ├── helpers.test.js    # Unit and property tests for helpers.js
 │       ├── bridge.test.js     # Unit and property tests for bridge.js
 │       └── server.test.js     # Unit and property tests for server.js
+├── firmware/detect_firmware/  # ESP32 Arduino sketch
+├── docs/                      # learning / backend / frontend / guide
 ├── assets/                    # UI images
+├── .github/workflows/ci.yml   # tests + secret scan
 ├── .env.example               # Environment variable template — copy to .env and fill in values
 ├── .gitignore
 ├── package.json
@@ -75,7 +96,7 @@ Open `.env` and populate each variable:
 
 | Variable | Description |
 |---|---|
-| `FIREBASE_PROJECT_ID` | Firebase project ID (e.g. `e-detection-system-e96dc`) |
+| `FIREBASE_PROJECT_ID` | Firebase project ID (must be the **same project** used in `firebaseConfig.js` and the firmware URL) |
 | `FIREBASE_CLIENT_EMAIL` | Service-account client email from the Firebase Admin SDK JSON key file |
 | `FIREBASE_PRIVATE_KEY` | RSA private key from the Firebase Admin SDK JSON (wrap in double quotes; keep the `-----BEGIN/END-----` headers; use `\n` for newlines) |
 | `FIREBASE_DATABASE_URL` | Realtime Database URL, e.g. `https://<project>-default-rtdb.<region>.firebasedatabase.app` |
@@ -184,3 +205,11 @@ Going forward, load all secrets from environment variables at runtime. Never har
 ---
 
 This project is a prototype for learning and demonstrating realtime geospatial reporting with blockchain-backed records. Validate the implementation and security model thoroughly before using it for real-world road-safety decisions.
+
+## Restart safety
+
+After a transaction confirms, the bridge writes `txHash` and `onChain: true` back to the Firebase record and skips records that already have a `txHash`, so restarting the server does not re-submit old potholes.
+
+## Smart contract
+
+Deployed on Sepolia (address in `src/backend/server.js`). Functions: `reportPothole(int256 lat, int256 lon, uint8 severity)`, `getPothole`, `getPotholeCount`; event `PotholeReported`. Coordinates are stored as `degrees × 10^7`.
