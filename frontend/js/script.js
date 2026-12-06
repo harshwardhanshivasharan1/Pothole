@@ -456,5 +456,52 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    // ========================================
+    // 17. FIREBASE LIVE COUNT (canonical path: 'potholes')
+    // ========================================
+    if (typeof firebase !== 'undefined' && typeof firebaseConfig !== 'undefined') {
+        try {
+            if (!firebase.apps.length) {
+                firebase.initializeApp(firebaseConfig);
+            }
+            const liveDb = firebase.database();
+
+            // Track connection state so the value listener can guard against
+            // overwriting '—' with stale cached data while offline.
+            let isConnected = false;
+
+            // Helper — update all live-data stat elements on this page
+            function setLiveCount(value) {
+                const heroCount = document.getElementById('hero-live-count');
+                const summaryCount = document.getElementById('summary-live-count');
+                if (heroCount) heroCount.textContent = value;
+                if (summaryCount) summaryCount.textContent = value;
+            }
+
+            // Monitor connection state — show '—' in all live-data fields when offline
+            liveDb.ref('.info/connected').on('value', function (snap) {
+                isConnected = !!snap.val();
+                if (!isConnected) {
+                    setLiveCount('—');
+                }
+            });
+
+            // Use canonical lowercase 'potholes' path to count detections
+            liveDb.ref('potholes').on('value', function (snapshot) {
+                // Only update the display when the SDK is confirmed online;
+                // cached reads while offline must not overwrite the '—' indicator.
+                if (!isConnected) return;
+                setLiveCount(snapshot.numChildren());
+            }, function (error) {
+                // Permission denied or other read error — show placeholder
+                console.warn('Firebase live count error:', error.message);
+                setLiveCount('—');
+            });
+
+        } catch (err) {
+            console.warn('Firebase initialisation failed:', err.message);
+        }
+    }
+
     console.log('🚀 PotholeSense Landing Page initialized');
 });

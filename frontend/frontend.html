@@ -638,8 +638,11 @@
            MAP AREA
            ========================================== */
         .map-area {
-            flex: 1;
-            position: relative;
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
             overflow: hidden;
         }
 
@@ -1086,7 +1089,7 @@
                             <div class="style-preview sp-satellite"></div>
                             <div class="style-meta">
                                 <span class="style-name">Satellite</span>
-                                <span class="style-desc">Aerial satellite imagery</span>
+                                <span class="style-desc">OpenFreeMap light tiles</span>
                             </div>
                             <div class="style-check"></div>
                         </button>
@@ -1094,7 +1097,7 @@
                             <div class="style-preview sp-dark"></div>
                             <div class="style-meta">
                                 <span class="style-name">Dark</span>
-                                <span class="style-desc">CARTO dark basemap</span>
+                                <span class="style-desc">OpenFreeMap dark basemap</span>
                             </div>
                             <div class="style-check"></div>
                         </button>
@@ -1186,263 +1189,12 @@
     </div>
 
     <!-- ===== SCRIPTS ===== -->
-    <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+    <!-- Load order: Firebase SDK → MapLibre → firebaseConfig.js → map.js -->
     <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
     <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+    <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 
-    <script>
-        // ================================
-        // FIREBASE
-        // ================================
-        firebase.initializeApp({
-            apiKey: "demo",
-            authDomain: "e-detection-system.firebaseapp.com",
-            databaseURL: "https://e-detection-system-e96dc-default-rtdb.asia-southeast1.firebasedatabase.app",
-            projectId: "e-detection-system"
-        });
-        const db = firebase.database();
-        const potholesRef = db.ref("potholes");
-
-        // ================================
-        // MAP STYLES
-        // ================================
-        const mapStyles = {
-            streets: 'https://tiles.openfreemap.org/styles/liberty',
-            satellite: 'https://tiles.openfreemap.org/styles/liberty',
-            dark: {
-                version: 8,
-                name: "Dark",
-                sources: {
-                    "carto-dark": {
-                        type: "raster",
-                        tiles: [
-                            "https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png",
-                            "https://b.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png",
-                            "https://c.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png"
-                        ],
-                        tileSize: 256,
-                        attribution: "&copy; CARTO &copy; OSM"
-                    }
-                },
-                layers: [{
-                    id: "carto-dark-layer",
-                    type: "raster",
-                    source: "carto-dark",
-                    minzoom: 0,
-                    maxzoom: 20
-                }]
-            }
-        };
-
-        // ================================
-        // INIT MAP
-        // ================================
-        const map = new maplibregl.Map({
-            container: 'map',
-            style: mapStyles.streets,
-            center: [73.8567, 18.5204],
-            zoom: 13,
-            maxZoom: 20,
-            minZoom: 3,
-            pitch: 0,
-            bearing: 0,
-            attributionControl: true
-        });
-
-        map.addControl(new maplibregl.NavigationControl({
-            showCompass: true,
-            showZoom: true,
-            visualizePitch: true
-        }), 'top-right');
-
-        map.addControl(new maplibregl.ScaleControl({
-            maxWidth: 200,
-            unit: 'metric'
-        }), 'bottom-right');
-
-        // Loading state
-        map.on('load', () => {
-            document.getElementById('map-loader').classList.add('hidden');
-        });
-
-        // Update zoom badge
-        map.on('zoom', () => {
-            document.getElementById('zoom-badge').textContent = 'Zoom: ' + map.getZoom().toFixed(1);
-        });
-
-        // Update coordinates on move
-        map.on('move', () => {
-            const center = map.getCenter();
-            document.getElementById('coords-badge').textContent =
-                center.lat.toFixed(4) + '°N, ' + center.lng.toFixed(4) + '°E';
-        });
-
-        // ================================
-        // STYLE SWITCHER
-        // ================================
-        function switchStyle(styleName) {
-            document.querySelectorAll('.style-option').forEach(b => b.classList.remove('active'));
-            document.getElementById('style-' + styleName).classList.add('active');
-            map.setStyle(mapStyles[styleName]);
-        }
-
-        map.on('styledata', () => {
-            markers.forEach(m => m.addTo(map));
-        });
-
-        // ================================
-        // POTHOLE DATA
-        // ================================
-        const markers = [];
-        let totalCount = 0;
-        let totalSeverity = 0;
-        let lowCount = 0;
-        let midCount = 0;
-        let highCount = 0;
-        const recentDetections = [];
-
-        function getSeverityColor(s) {
-            if (s <= 4) return '#10b981';
-            if (s <= 7) return '#f59e0b';
-            return '#ef4444';
-        }
-
-        function getSeverityClass(s) {
-            if (s <= 4) return 'ds-low';
-            if (s <= 7) return 'ds-mid';
-            return 'ds-high';
-        }
-
-        function getSeverityLabel(s) {
-            if (s <= 4) return 'Low';
-            if (s <= 7) return 'Medium';
-            return 'High';
-        }
-
-        function updateStats() {
-            document.getElementById('stat-total').textContent = totalCount;
-            document.getElementById('stat-avg-severity').textContent = totalCount > 0 ? (totalSeverity / totalCount).toFixed(1) : '—';
-            document.getElementById('stat-low').textContent = lowCount;
-            document.getElementById('stat-high').textContent = highCount;
-            document.getElementById('legend-low').textContent = lowCount;
-            document.getElementById('legend-mid').textContent = midCount;
-            document.getElementById('legend-high').textContent = highCount;
-            document.getElementById('float-count').textContent = totalCount + ' potholes detected';
-        }
-
-        function addDetectionItem(lat, lon, severity) {
-            const listEl = document.getElementById('detections-list');
-            if (recentDetections.length === 0) {
-                listEl.innerHTML = '';
-            }
-
-            recentDetections.unshift({ lat, lon, severity });
-            if (recentDetections.length > 8) recentDetections.pop();
-
-            // Rebuild list
-            listEl.innerHTML = recentDetections.map((d, i) => `
-                <div class="detection-item" onclick="map.flyTo({center:[${d.lon},${d.lat}],zoom:16,duration:1200})">
-                    <div class="detection-severity ${getSeverityClass(d.severity)}">${d.severity}</div>
-                    <div class="detection-meta">
-                        <div class="detection-coords">${Number(d.lat).toFixed(5)}, ${Number(d.lon).toFixed(5)}</div>
-                        <div class="detection-status">
-                            ${getSeverityLabel(d.severity)} Risk
-                            <span class="chain-badge">⛓ On-Chain</span>
-                        </div>
-                    </div>
-                </div>
-            `).join('');
-        }
-
-        potholesRef.on("child_added", function(snapshot) {
-            const p = snapshot.val();
-            const lat = p.latitude;
-            const lon = p.longitude;
-            const severity = p.severity;
-            const color = getSeverityColor(severity);
-
-            // Marker element
-            const el = document.createElement('div');
-            el.style.cssText = `
-                width: 14px; height: 14px;
-                background: ${color};
-                border-radius: 50%;
-                border: 2px solid rgba(255,255,255,0.25);
-                box-shadow: 0 0 8px ${color}80, 0 0 16px ${color}30;
-                cursor: pointer;
-                transition: transform 0.2s ease, box-shadow 0.2s ease;
-            `;
-            el.addEventListener('mouseenter', () => {
-                el.style.transform = 'scale(1.6)';
-                el.style.boxShadow = `0 0 16px ${color}, 0 0 32px ${color}60`;
-            });
-            el.addEventListener('mouseleave', () => {
-                el.style.transform = 'scale(1)';
-                el.style.boxShadow = `0 0 8px ${color}80, 0 0 16px ${color}30`;
-            });
-
-            const popupHTML = `
-                <div class="popup-header">
-                    <div class="popup-sev-badge" style="background:${color}18; color:${color}; border:1px solid ${color}30;">${severity}</div>
-                    <div class="popup-header-text">
-                        <div class="popup-header-title">POTHOLE DETECTED</div>
-                        <div class="popup-header-sub">${getSeverityLabel(severity)} Risk · Severity ${severity}/10</div>
-                    </div>
-                </div>
-                <div class="popup-body">
-                    <div class="popup-row">
-                        <span class="popup-key">Latitude</span>
-                        <span class="popup-val">${lat}</span>
-                    </div>
-                    <div class="popup-row">
-                        <span class="popup-key">Longitude</span>
-                        <span class="popup-val">${lon}</span>
-                    </div>
-                    <div class="popup-row">
-                        <span class="popup-key">Blockchain</span>
-                        <span class="popup-chain-tag">✓ Verified on-chain</span>
-                    </div>
-                </div>
-            `;
-
-            const popup = new maplibregl.Popup({
-                offset: 14,
-                closeButton: true,
-                maxWidth: '280px'
-            }).setHTML(popupHTML);
-
-            const marker = new maplibregl.Marker({ element: el })
-                .setLngLat([lon, lat])
-                .setPopup(popup)
-                .addTo(map);
-
-            markers.push(marker);
-
-            // Tallies
-            totalCount++;
-            totalSeverity += severity;
-            if (severity <= 4) lowCount++;
-            else if (severity <= 7) midCount++;
-            else highCount++;
-
-            updateStats();
-            addDetectionItem(lat, lon, severity);
-        });
-
-        // Fit bounds after data loads
-        setTimeout(() => {
-            if (markers.length > 0) {
-                const bounds = new maplibregl.LngLatBounds();
-                markers.forEach(m => bounds.extend(m.getLngLat()));
-                map.fitBounds(bounds, { padding: 80, maxZoom: 15 });
-            }
-        }, 3500);
-
-        // Mobile sidebar toggle
-        const sidebar = document.getElementById('sidebar');
-        if (window.innerWidth <= 900) {
-            // Default closed on mobile
-        }
-    </script>
+    <script src="js/firebaseConfig.js"></script>
+    <script src="js/map.js"></script>
 </body>
 </html>

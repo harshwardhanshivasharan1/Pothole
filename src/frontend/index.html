@@ -607,18 +607,11 @@
             const miniMapEl = document.getElementById('mini-map');
             if (!miniMapEl) return;
 
-            // Initialize Firebase for mini map
-            const fbConfig = {
-                apiKey: "demo",
-                authDomain: "e-detection-system.firebaseapp.com",
-                databaseURL: "https://e-detection-system-e96dc-default-rtdb.asia-southeast1.firebasedatabase.app",
-                projectId: "e-detection-system"
-            };
-
-            // Firebase may already be initialized by script.js or another call
+            // Firebase may already be initialized by script.js; if not, use the
+            // shared config from js/firebaseConfig.js (current Firebase project).
             let fbApp;
             if (!firebase.apps.length) {
-                fbApp = firebase.initializeApp(fbConfig);
+                fbApp = firebase.initializeApp(firebaseConfig);
             } else {
                 fbApp = firebase.apps[0];
             }
