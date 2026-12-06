@@ -31,7 +31,7 @@
 #define DEMO_MODE          1
 
 // ── USER CONFIG ──────────────────────────────────────────────────────────────
-#define WIFI_SSID        "Redmi 11T 5G"
+#define WIFI_SSID        "Redmi Note 11T 5G"
 #define WIFI_PASSWORD    "okokok@123"
 
 // Firebase Realtime Database REST endpoint — must end with /potholes.json
@@ -61,7 +61,7 @@
 // Z-axis g-force threshold to classify an event as a pothole.
 // Start high (2.5) and lower gradually while driving; avoid false positives
 // from speed bumps and railway crossings by tuning the DEBOUNCE_MS window.
-#define POTHOLE_G_THRESHOLD  2.5f   // g — tune for your vehicle / mount position
+#define POTHOLE_G_THRESHOLD  1.2f   // g — tune for your vehicle / mount position
 
 // Minimum milliseconds between two consecutive reports (debounce window).
 // Prevents the same pothole from being posted multiple times.
@@ -95,7 +95,7 @@ struct DemoCoord { float lat; float lon; const char* label; };
 static const DemoCoord DEMO_COORDS[] = {
   { 18.653214f, 73.765116f, "My Location" },
 };
-static const int DEMO_COORD_COUNT = 1;
+//static const int DEMO_COORD_COUNT = 1;
 
 static const int DEMO_COORD_COUNT = sizeof(DEMO_COORDS) / sizeof(DEMO_COORDS[0]);
 static int demoIndex = 0;
@@ -131,26 +131,53 @@ int mapGToSeverity(float peakG) {
 
 // ── WI-FI ────────────────────────────────────────────────────────────────────
 
+
 void connectWiFi() {
-  Serial.printf("\n[WiFi] Connecting to %s", WIFI_SSID);
-  WiFi.mode(WIFI_STA);
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
 
-  int attempts = 0;
-  while (WiFi.status() != WL_CONNECTED && attempts < 30) {
-    delay(500);
-    Serial.print(".");
-    attempts++;
-  }
+    if (WiFi.status() == WL_CONNECTED) {
+        wifiOK = true;
+        return;
+    }
 
-  if (WiFi.status() == WL_CONNECTED) {
-    wifiOK = true;
-    Serial.printf("\n[WiFi] Connected — IP: %s\n", WiFi.localIP().toString().c_str());
-    blinkLED(3, 100);
-  } else {
-    Serial.println("\n[WiFi] FAILED — will retry in loop");
-  }
+    Serial.printf("\n[WiFi] Connecting to %s\n", WIFI_SSID);
+
+    // Stop any previous connection attempt before starting another.
+    WiFi.disconnect(false, false);
+    delay(300);
+
+    WiFi.mode(WIFI_STA);
+    WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+
+    int attempts = 0;
+
+    while (WiFi.status() != WL_CONNECTED && attempts < 30) {
+        delay(500);
+        Serial.print(".");
+        attempts++;
+    }
+
+    if (WiFi.status() == WL_CONNECTED) {
+
+        wifiOK = true;
+
+        Serial.printf(
+            "\n[WiFi] Connected successfully!\nIP: %s\n",
+            WiFi.localIP().toString().c_str()
+        );
+
+        blinkLED(3, 100);
+
+    } else {
+
+        wifiOK = false;
+
+        Serial.println("\n[WiFi] Connection failed.");
+
+        // Stop the unfinished connection attempt.
+        WiFi.disconnect(false, false);
+    }
 }
+
 
 // ── FIREBASE POST ────────────────────────────────────────────────────────────
 
