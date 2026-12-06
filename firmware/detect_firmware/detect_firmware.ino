@@ -13,11 +13,22 @@
  *   TEST_FIREBASE_ONLY — sends a hard-coded dummy record to Firebase, no sensors
  *   0                  — full integration: all sensors + live Firebase posting
  * ────────────────────────────────────────────────────────────────────────────
+ *
+ * ── DEMO_MODE ───────────────────────────────────────────────────────────────
+ * Set DEMO_MODE to 1 when the GPS has no sky-view fix (indoor demo).
+ * Every shake above POTHOLE_G_THRESHOLD cycles through 5 fixed Pune
+ * coordinates instead of using live GPS.  When DEMO_MODE is 0 (default)
+ * the firmware behaves exactly as before: it posts only when hasFix == true.
+ * The 2.5 g threshold and 4 s debounce are NEVER changed by this flag.
+ * ────────────────────────────────────────────────────────────────────────────
  */
 #define TEST_WIFI_ONLY     0
 #define TEST_GPS_ONLY      0
 #define TEST_MPU_ONLY      0
 #define TEST_FIREBASE_ONLY 0
+
+// Set to 1 for indoor / no-GPS-fix demos; 0 for normal field operation.
+#define DEMO_MODE          0
 
 // ── USER CONFIG ──────────────────────────────────────────────────────────────
 #define WIFI_SSID        "YOUR_WIFI_SSID"
@@ -26,7 +37,7 @@
 // Firebase Realtime Database REST endpoint — must end with /potholes.json
 // POST to this URL creates a new child with an auto-generated push ID.
 #define FIREBASE_URL \
-  "https://e-detection-system-e96dc-default-rtdb.asia-southeast1.firebasedatabase.app/potholes.json"
+  "https://pothole-edetect-default-rtdb.asia-southeast1.firebasedatabase.app/potholes.json"
 
 // Legacy Database Secret (Firebase Console → Project Settings →
 // Service Accounts → Database Secrets → Show).
@@ -75,6 +86,22 @@ MPU6050      mpu;
 unsigned long lastReportMs = 0;   // timestamp of last Firebase POST
 bool          wifiOK       = false;
 bool          gpsFix       = false;
+
+// ── DEMO MODE — fixed Pune coordinates ──────────────────────────────────────
+// Cycled through in order when DEMO_MODE == 1 and GPS has no fix.
+// Real GPS behaviour is completely unchanged when DEMO_MODE == 0.
+#if DEMO_MODE
+struct DemoCoord { float lat; float lon; const char* label; };
+static const DemoCoord DEMO_COORDS[] = {
+  { 18.5308f, 73.8475f, "Shivajinagar" },
+  { 18.5912f, 73.7389f, "Hinjewadi"    },
+  { 18.5074f, 73.8077f, "Kothrud"      },
+  { 18.5089f, 73.9260f, "Hadapsar"     },
+  { 18.5679f, 73.9143f, "Viman Nagar"  },
+};
+static const int DEMO_COORD_COUNT = sizeof(DEMO_COORDS) / sizeof(DEMO_COORDS[0]);
+static int demoIndex = 0;
+#endif
 
 // ── HELPERS ──────────────────────────────────────────────────────────────────
 
@@ -327,9 +354,31 @@ void loop() {
   bool hasFix            = gps.location.isValid();
 
   if (thresholdExceeded && debounceOK) {
+    int sev = mapGToSeverity(gZ);
+
+#if DEMO_MODE
+    // ── DEMO_MODE ─────────────────────────────────────────────────────────
+    // When GPS has no fix, cycle through fixed Pune coordinates so every
+    // shake posts a real-looking pothole to the live dashboard.
+    // The 2.5 g threshold and 4 s debounce are completely unaffected.
+    if (!hasFix) {
+      const DemoCoord& coord = DEMO_COORDS[demoIndex % DEMO_COORD_COUNT];
+      demoIndex++;
+      Serial.printf("[DeTECT][DEMO] g=%.3f  sev=%d  loc=%s (%.6f, %.6f)\n",
+                    gZ, sev, coord.label, coord.lat, coord.lon);
+      bool ok = postToFirebase(coord.lat, coord.lon, sev);
+      if (ok) lastReportMs = millis();
+    } else {
+      // Real GPS fix available even in DEMO_MODE — prefer real coords
+      Serial.printf("[DeTECT][DEMO+GPS] g=%.3f  sev=%d  lat=%.6f  lon=%.6f\n",
+                    gZ, sev, gps.location.lat(), gps.location.lng());
+      bool ok = postToFirebase(gps.location.lat(), gps.location.lng(), sev);
+      if (ok) lastReportMs = millis();
+    }
+#else
+    // ── NORMAL FIELD OPERATION ────────────────────────────────────────────
     float lat = hasFix ? gps.location.lat() : 0.0f;
     float lon = hasFix ? gps.location.lng() : 0.0f;
-    int   sev = mapGToSeverity(gZ);
 
     Serial.printf("[DeTECT] Pothole detected! g=%.3f  sev=%d  gps=%s\n",
                   gZ, sev, hasFix ? "valid" : "no fix");
@@ -340,6 +389,7 @@ void loop() {
     } else {
       Serial.println("[DeTECT] Skipped POST — waiting for GPS fix");
     }
+#endif
   }
 
   // 4. Reconnect Wi-Fi if dropped
