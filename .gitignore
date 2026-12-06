@@ -10,6 +10,9 @@ node_modules/
 *firebase-adminsdk*.json
 *-adminsdk-*.json
 
+# Legacy root-level backend — superseded by src/backend/server.js, contained hardcoded secrets
+backend.js
+
 # Contract text files — contain private keys, never commit
 contract.txt
 Contract ABI
